@@ -14,6 +14,7 @@ FILENAME_KEY = "filename"
 FILE_INFO_KEY = "file_info"
 UPLOAD_ID_KEY = "upload_id"  # identifies the last processed upload
 LOAD_ERROR_KEY = "load_error"
+AI_INSIGHTS_KEY = "ai_insights"  # generated report, tied to one dataset
 
 
 def get_dataset() -> pd.DataFrame | None:
@@ -25,9 +26,16 @@ def get_filename() -> str:
     return st.session_state.get(FILENAME_KEY, "")
 
 
+def dataset_signature() -> tuple | None:
+    """Identifies the loaded dataset object, so results computed for one
+    dataset are never shown for another."""
+    df = get_dataset()
+    return None if df is None else (get_filename(), id(df), df.shape)
+
+
 def clear_dataset() -> None:
-    """Remove the current dataset and any load error from session state."""
-    for key in (DATASET_KEY, FILENAME_KEY, FILE_INFO_KEY, LOAD_ERROR_KEY):
+    """Remove the current dataset, any load error and results derived from it."""
+    for key in (DATASET_KEY, FILENAME_KEY, FILE_INFO_KEY, LOAD_ERROR_KEY, AI_INSIGHTS_KEY):
         st.session_state.pop(key, None)
 
 

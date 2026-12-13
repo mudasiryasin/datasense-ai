@@ -171,6 +171,71 @@ def test_eda_with_insufficient_data():
     assert any("At least two numeric columns are required" in m for m in messages)
 
 
+def test_ai_insights_empty_state():
+    at = open_page("AI Insights")
+    assert any("before generating AI insights" in i.value for i in at.info)
+    assert len(at.button) == 0
+
+
+def test_ai_insights_without_api_key():
+    at = open_page("AI Insights", pd.read_csv(SAMPLE_CSV))
+    assert any("requires a Groq API key" in w.value for w in at.warning)
+    assert len(at.button) == 0                 # nothing to click, no API call
+    assert len(at.expander) == 1               # context preview still available
+
+
+def test_ai_insights_generate_with_mocked_api(fake_groq):
+    at = open_page("AI Insights", pd.read_csv(SAMPLE_CSV))
+    assert len(fake_groq.calls) == 0           # no call until the button is pressed
+    at.button(key="ai_generate").click().run()
+    assert not at.exception
+    assert len(fake_groq.calls) == 1
+    assert any("Mocked insight text" in m.value for m in at.markdown)
+    assert at.button(key="ai_generate").label == "Regenerate Insights"
+
+    # The result survives reruns and navigation without new API calls.
+    at.sidebar.radio[0].set_value("Exploratory Analysis").run()
+    at.sidebar.radio[0].set_value("AI Insights").run()
+    assert any("Mocked insight text" in m.value for m in at.markdown)
+    assert len(fake_groq.calls) == 1
+
+    # Regenerate makes exactly one new call.
+    at.button(key="ai_generate").click().run()
+    assert len(fake_groq.calls) == 2
+
+
+def test_ai_insights_cleared_when_dataset_removed(fake_groq):
+    at = open_page("AI Insights", pd.read_csv(SAMPLE_CSV))
+    at.button(key="ai_generate").click().run()
+    assert "ai_insights" in at.session_state
+    at.sidebar.radio[0].set_value("Upload & Overview").run()
+    at.button[0].click().run()                 # Remove dataset
+    assert "ai_insights" not in at.session_state
+
+
+def test_ai_insights_not_shown_for_replaced_dataset(fake_groq):
+    at = open_page("AI Insights", pd.read_csv(SAMPLE_CSV))
+    at.button(key="ai_generate").click().run()
+    at.session_state["dataset"] = pd.read_csv(SAMPLE_CSV).head(40)  # a different dataset
+    at.run()
+    assert not any("Mocked insight text" in m.value for m in at.markdown)
+    assert at.button(key="ai_generate").label == "Generate AI Insights"
+
+
+def test_ai_insights_api_error_is_shown(fake_groq):
+    import groq
+    import httpx
+
+    request = httpx.Request("POST", "https://api.groq.test")
+    fake_groq.error = groq.RateLimitError(
+        "limit", response=httpx.Response(429, request=request), body=None)
+    at = open_page("AI Insights", pd.read_csv(SAMPLE_CSV))
+    at.button(key="ai_generate").click().run()
+    assert not at.exception
+    assert any("rate limit" in e.value for e in at.error)
+    assert "ai_insights" not in at.session_state
+
+
 def test_dataset_persists_across_pages():
     df = pd.read_csv(SAMPLE_CSV)
     at = open_page("Upload & Overview", df)

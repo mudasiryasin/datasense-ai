@@ -2,7 +2,7 @@
 
 **AI-Powered Data Cleaning and Exploratory Data Analysis Assistant**
 
-> 🚧 **Development in progress.** Dataset upload, profiling, data-quality analysis and exploratory analysis work today. Data cleaning, AI recommendations and export are planned and not implemented yet.
+> 🚧 **Development in progress.** Dataset upload, profiling, data-quality analysis, exploratory analysis and AI insights work today. Data cleaning and export are planned and not implemented yet.
 
 ## Overview
 
@@ -18,7 +18,7 @@ On top of these computed statistics, a large language model will explain the fin
 | Overview & profiling | Preview, row/column counts, column profile, data-type summary, summary statistics, missing-value and duplicate counts | ✅ Implemented |
 | Data quality | Missing values, duplicates, constant / near-constant columns, possible identifiers, label inconsistencies, potential outliers, infinite values, optional class balance | ✅ Implemented |
 | Exploratory analysis | Distributions, relationships, correlations and a computed EDA snapshot with interactive Plotly charts | ✅ Implemented |
-| AI recommendations | LLM-generated explanations and preprocessing suggestions | Planned |
+| AI insights & recommendations | LLM-generated explanations and preprocessing suggestions, based only on the computed analysis | ✅ Implemented |
 | Data cleaning | User-selected cleaning operations | Planned |
 | Export | Download the cleaned dataset and an analysis summary | Planned |
 
@@ -67,9 +67,22 @@ Interactive Plotly charts chosen by column type. All calculations are determinis
 
 Charts drop rows only where the columns they use are missing (or infinite). Charts involving categories show at most 15 categories (10 per column for grouped bars) and state how many are hidden.
 
+### AI Insights (implemented)
+
+A large language model (Groq, default model `openai/gpt-oss-20b`) **interprets** the analysis computed on the previous pages; it does not calculate statistics itself. The app builds a compact JSON summary (dimensions, column types, aggregate statistics, data-quality and EDA findings), and the model writes a short report with five sections: **Dataset Overview**, **Key Data Quality Findings**, **Exploratory Findings**, **Recommended Preprocessing** and **Cautions**.
+
+- The model is instructed to use only the supplied figures, never invent statistics, treat correlation as association, describe IQR outliers as *potential* outliers, be cautious with possible identifiers and never claim that data has been cleaned.
+- Groq is called only when you press **Generate AI Insights** (temperature 0.2, no tools or web access). The report stays available while you navigate and is discarded when the dataset is removed or replaced.
+- An expander on the page shows exactly what is sent.
+- Recommendations are advisory only: nothing in the dataset is changed.
+
 ## Data Privacy
 
-Uploaded files are processed **in memory only**. They are not written to disk, not stored in a database and not sent to any external service. The dataset is discarded when the browser session ends. No AI service is connected yet.
+- Uploaded files are processed **in memory only**: not written to disk and not stored in a database. The dataset is discarded when the browser session ends.
+- All statistics are calculated locally.
+- Only when you press **Generate AI Insights** is a compact analysis summary sent to Groq over the internet. It contains dimensions, column names and types, aggregate statistics (counts, percentages, mean, median, quartiles, min/max) and quality/EDA findings, including a few short category labels (for example, the most frequent value of a low-cardinality column).
+- **Data rows are not sent.** Values from identifier-like and other high-cardinality columns are never included.
+- The summary is processed by Groq under its own terms of service; avoid using AI Insights on data you are not permitted to share in summary form.
 
 ## Technology Stack
 
@@ -80,7 +93,7 @@ Uploaded files are processed **in memory only**. They are not written to disk, n
 - **SciPy / scikit-learn**: statistical analysis where needed
 - **openpyxl**: Excel support
 - **python-dotenv**: configuration via `.env`
-- **LLM API**: provider to be selected in a later development step
+- **Groq API** (`groq` SDK): LLM interpretation for AI Insights
 
 ## Project Structure
 
@@ -90,7 +103,7 @@ datasense-ai/
 ├── README.md
 ├── requirements.txt
 ├── .gitignore
-├── .env.example        # Template for environment variables
+├── .env.example        # Template for GROQ_API_KEY / GROQ_MODEL
 ├── pytest.ini          # Test configuration
 ├── src/
 │   ├── __init__.py
@@ -98,7 +111,7 @@ datasense-ai/
 │   ├── profiler.py     # Overview, column profile and statistics
 │   ├── data_quality.py # Data-quality checks (diagnostic only)
 │   ├── eda.py          # EDA calculations and chart data preparation
-│   ├── ai_insights.py  # LLM explanations and recommendations
+│   ├── ai_insights.py  # Analysis context, prompt and Groq call
 │   ├── cleaner.py      # Cleaning operations
 │   ├── utils.py        # Shared helpers
 │   └── ui/             # Streamlit page rendering
@@ -106,15 +119,18 @@ datasense-ai/
 │       ├── upload_overview.py    # Upload & Overview page
 │       ├── data_quality_page.py  # Data Quality page
 │       ├── eda_page.py           # Exploratory Analysis page
+│       ├── ai_insights_page.py   # AI Insights page
 │       └── charts.py             # Plotly chart builders
 ├── assets/             # Images and static files
 ├── sample_data/
 │   └── sample_customers.csv  # Synthetic demo dataset
 └── tests/
+    ├── conftest.py           # Blocks real API calls during tests
     ├── test_data_loader.py
     ├── test_profiler.py
     ├── test_data_quality.py
     ├── test_eda.py
+    ├── test_ai_insights.py
     └── test_app.py           # Streamlit interface tests
 ```
 
@@ -137,6 +153,22 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 The app opens in your browser at <http://localhost:8501>. To try it, open **Upload & Overview** and upload `sample_data/sample_customers.csv`.
 
+### AI Insights configuration
+
+AI Insights needs a Groq API key (create one at <https://console.groq.com/keys>) and an internet connection. Copy the template and edit your own copy:
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+```text
+GROQ_API_KEY=<your Groq API key>
+GROQ_MODEL=openai/gpt-oss-20b
+```
+
+`.env` is ignored by Git; never commit it or put your key anywhere else. Restart the app after editing `.env`. Without a key, every other page works and AI Insights shows a configuration message.
+
 ## Sample Data
 
 `sample_data/sample_customers.csv` is a small synthetic dataset created for this project (80 rows, 9 columns: customer ID, age, gender, city, membership tier, annual income, total purchases, satisfaction score and signup date). It contains no real personal data. It deliberately includes a few realistic imperfections (missing values, one duplicated record and three inconsistently formatted labels such as `male` and `Karachi ` with a trailing space) so the profiling and data-quality features have something to show.
@@ -149,9 +181,11 @@ With the virtual environment activated:
 pytest
 ```
 
+Tests never call the real Groq API: the API client is replaced by a mock, and the local `.env` file is not read during tests.
+
 ## Current Status
 
-**Step 4: Exploratory Data Analysis**
+**Step 5: AI Insights & Recommendations**
 
 Implemented:
 
@@ -170,5 +204,7 @@ Implemented:
 - Relationship exploration (scatter, box-by-category, grouped bars)
 - Correlation analysis (Pearson / Spearman heatmap and strongest pairs)
 - Automated, deterministic EDA snapshot
+- AI interpretation of the computed analysis (Groq)
+- AI preprocessing recommendations (advisory only)
 
-Planned (not implemented yet): data cleaning, AI recommendations, LLM integration, natural-language querying and export. Their pages are placeholders.
+Planned (not implemented yet): applying data cleaning, export and optional natural-language data querying. Their pages are placeholders.

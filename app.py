@@ -3,14 +3,14 @@
 Run with:
     streamlit run app.py
 
-Implemented so far: Home, Upload & Overview, Data Quality and Exploratory
-Analysis. Other pages are placeholders. Page content lives in src/ui/;
-uploaded data is kept only in memory (Streamlit session state).
+Implemented so far: Home, Upload & Overview, Data Quality, Exploratory
+Analysis and AI Insights. Other pages are placeholders. Page content lives
+in src/ui/; uploaded data is kept only in memory (Streamlit session state).
 """
 
 import streamlit as st
 
-from src.ui import data_quality_page, eda_page, session, upload_overview
+from src.ui import ai_insights_page, data_quality_page, eda_page, session, upload_overview
 
 APP_TITLE = "DataSense AI"
 APP_SUBTITLE = "AI-Powered Data Cleaning & Exploratory Data Analysis Assistant"
@@ -60,7 +60,7 @@ def render_sidebar_status() -> None:
             )
         else:
             st.caption("No dataset loaded")
-        st.caption("Development status: Step 4, exploratory data analysis")
+        st.caption("Development status: Step 5, AI insights and recommendations")
 
 
 def render_home() -> None:
@@ -81,8 +81,9 @@ def render_home() -> None:
                 st.caption(description)
 
     st.info(
-        "DataSense AI is under active development. Upload & Overview, Data Quality and "
-        "Exploratory Analysis are available now; the other modules will be added step by step.",
+        "DataSense AI is under active development. Upload & Overview, Data Quality, "
+        "Exploratory Analysis and AI Insights are available now; the other modules will "
+        "be added step by step.",
         icon="ℹ️",
     )
 
@@ -110,6 +111,8 @@ def main() -> None:
         data_quality_page.render()
     elif page == "Exploratory Analysis":
         eda_page.render()
+    elif page == "AI Insights":
+        ai_insights_page.render()
     else:
         render_placeholder(page)
 
