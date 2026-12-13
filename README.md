@@ -2,7 +2,7 @@
 
 **AI-Powered Data Cleaning and Exploratory Data Analysis Assistant**
 
-> 🚧 **Development in progress.** Dataset upload and profiling work today. Data-quality analysis, EDA, AI recommendations, cleaning and export are planned and not implemented yet.
+> 🚧 **Development in progress.** Dataset upload, profiling and data-quality analysis work today. EDA, AI recommendations, cleaning and export are planned and not implemented yet.
 
 ## Overview
 
@@ -16,7 +16,7 @@ On top of these computed statistics, a large language model will explain the fin
 |---|---|---|
 | Dataset upload | Load CSV and Excel (`.xlsx`) files with validation and clear error messages | ✅ Implemented |
 | Overview & profiling | Preview, row/column counts, column profile, data-type summary, summary statistics, missing-value and duplicate counts | ✅ Implemented |
-| Data quality | Type issues, suspicious values, outliers, class imbalance | Planned |
+| Data quality | Missing values, duplicates, constant / near-constant columns, possible identifiers, label inconsistencies, potential outliers, infinite values, optional class balance | ✅ Implemented |
 | Exploratory analysis | Distributions, correlations and relationships with interactive Plotly charts | Planned |
 | AI recommendations | LLM-generated explanations and preprocessing suggestions | Planned |
 | Data cleaning | User-selected cleaning operations | Planned |
@@ -34,6 +34,26 @@ On top of these computed statistics, a large language model will explain the fin
 - **File information**: file name, type, size and dimensions.
 
 The loaded dataset stays available while you switch between pages during the session.
+
+### Data Quality (implemented)
+
+Read-only diagnostics that run automatically on the loaded dataset. **Nothing is changed, merged or removed.** All checks are deterministic (pandas / NumPy); no AI service is involved.
+
+| Check | What is reported | Rule |
+|---|---|---|
+| Missing values | Count, %, severity per column | Low < 5%, Moderate 5% to < 20%, High ≥ 20% of rows |
+| Duplicate rows | Count, %, preview of up to 10 duplicated rows | Exact row repeats |
+| Constant columns | Column and its single value | One distinct non-null value |
+| Near-constant columns | Dominant value and its share | One value ≥ 95% of non-null values (columns with ≥ 20 non-null values) |
+| Possible identifiers | Uniqueness and reason | ID-like name (id, code, number, no, …) with ≥ 50% unique values, or ≥ 95% unique values in a text/integer column (date-like text excluded) |
+| Category inconsistencies | Label variants and their counts | Labels that match after trimming spaces and ignoring case, e.g. `Male` / `male` / ` Male` |
+| Potential outliers | Count, %, IQR bounds, min/max outlier | Outside Q1 − 1.5×IQR or Q3 + 1.5×IQR (≥ 10 valid values, IQR > 0) |
+| Infinite values | +inf / −inf counts | Floating-point columns |
+| Class balance (optional) | Class counts and % for a chosen target | Applies to boolean/text targets with ≤ 20 classes or numeric targets with ≤ 10 values; imbalance if the smallest class is below 40% of an equal share (20% for binary) |
+
+The page shows summary metrics (missing cells, duplicate rows, potential outliers, columns flagged), findings grouped by severity (High, Moderate, Low, Informational), and an explanation of how severity is assigned. These thresholds are project-level diagnostic choices, not universal statistical rules: a finding is a prompt to look closer, not proof of an error. No overall "quality score" is calculated.
+
+> **Interpreting outliers:** IQR outliers are statistical flags, not necessarily data errors. Bounded or ordinal variables, such as 1–5 satisfaction ratings, can contain perfectly valid values that the IQR rule still flags.
 
 ## Data Privacy
 
@@ -64,17 +84,22 @@ datasense-ai/
 │   ├── __init__.py
 │   ├── data_loader.py  # CSV / Excel loading and validation
 │   ├── profiler.py     # Overview, column profile and statistics
-│   ├── data_quality.py # Data-quality checks
+│   ├── data_quality.py # Data-quality checks (diagnostic only)
 │   ├── eda.py          # Exploratory analysis and charts
 │   ├── ai_insights.py  # LLM explanations and recommendations
 │   ├── cleaner.py      # Cleaning operations
-│   └── utils.py        # Shared helpers
+│   ├── utils.py        # Shared helpers
+│   └── ui/             # Streamlit page rendering
+│       ├── session.py            # Dataset session state and upload handling
+│       ├── upload_overview.py    # Upload & Overview page
+│       └── data_quality_page.py  # Data Quality page
 ├── assets/             # Images and static files
 ├── sample_data/
 │   └── sample_customers.csv  # Synthetic demo dataset
 └── tests/
     ├── test_data_loader.py
     ├── test_profiler.py
+    ├── test_data_quality.py
     └── test_app.py           # Streamlit interface tests
 ```
 
@@ -99,7 +124,7 @@ The app opens in your browser at <http://localhost:8501>. To try it, open **Uplo
 
 ## Sample Data
 
-`sample_data/sample_customers.csv` is a small synthetic dataset created for this project (80 rows, 9 columns: customer ID, age, gender, city, membership tier, annual income, total purchases, satisfaction score and signup date). It contains no real personal data. It deliberately includes a few missing values and one duplicated record so the profiling features have something to show.
+`sample_data/sample_customers.csv` is a small synthetic dataset created for this project (80 rows, 9 columns: customer ID, age, gender, city, membership tier, annual income, total purchases, satisfaction score and signup date). It contains no real personal data. It deliberately includes a few realistic imperfections (missing values, one duplicated record and three inconsistently formatted labels such as `male` and `Karachi ` with a trailing space) so the profiling and data-quality features have something to show.
 
 ## Running Tests
 
@@ -111,17 +136,19 @@ pytest
 
 ## Current Status
 
-**Step 2: Dataset Upload and Profiling**
+**Step 3: Data Quality Analysis**
 
 Implemented:
 
-- CSV upload
-- Excel (`.xlsx`) upload
-- Dataset preview
-- Basic overview metrics
-- Column profiling
-- Summary statistics
-- Missing-value summary
-- Duplicate detection (count only)
+- Dataset upload (CSV and Excel `.xlsx`)
+- Dataset profiling (preview, overview metrics, column profile, summary statistics)
+- Missing-value analysis with severity levels
+- Duplicate detection
+- Constant and near-constant column detection
+- Potential identifier detection
+- Basic categorical-format inconsistency detection
+- IQR-based potential outlier detection
+- Infinite-value detection
+- Optional class-balance analysis
 
-Not implemented yet: data cleaning, advanced data-quality analysis, EDA charts, AI recommendations, LLM integration and export. Their pages are placeholders.
+Planned (not implemented yet): data cleaning, full EDA and charts, correlations, AI recommendations, LLM integration and export. Their pages are placeholders.

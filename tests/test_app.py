@@ -67,10 +67,54 @@ def test_upload_page_with_dataset():
         assert label in tab_labels
 
 
+def test_data_quality_empty_state():
+    at = open_page("Data Quality")
+    assert any("before running data-quality analysis" in i.value for i in at.info)
+    assert not at.error
+    assert len(at.metric) == 0
+
+
+def test_data_quality_with_dataset():
+    at = open_page("Data Quality", pd.read_csv(SAMPLE_CSV))
+
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Missing Cells"] == "12"
+    assert metrics["Duplicate Rows"] == "1"
+    assert int(metrics["Potential Outliers"]) > 0
+    assert int(metrics["Columns Flagged"]) > 0
+
+    tab_labels = [t.label for t in at.tabs]
+    for label in ["Overview", "Missing Values", "Duplicate Rows", "Column Issues",
+                  "Numerical Issues", "Class Balance"]:
+        assert label in tab_labels
+    assert len(at.dataframe) >= 5  # findings + several issue tables
+
+
+@pytest.mark.parametrize("target", ["membership_tier", "annual_income", "customer_id"])
+def test_data_quality_target_selector(target):
+    at = open_page("Data Quality", pd.read_csv(SAMPLE_CSV))
+    at.selectbox(key="dq_target").set_value(target).run()
+    assert not at.exception
+    if target == "membership_tier":  # Gold is 10% of rows: flagged
+        assert any("Potential class imbalance" in w.value for w in at.warning)
+    else:
+        assert any("not applicable" in i.value for i in at.info)
+
+
+def test_data_quality_returns_to_empty_state_after_removal():
+    at = open_page("Data Quality", pd.read_csv(SAMPLE_CSV))
+    at.sidebar.radio[0].set_value("Upload & Overview").run()
+    at.button[0].click().run()  # "Remove dataset"
+    at.sidebar.radio[0].set_value("Data Quality").run()
+    assert "dataset" not in at.session_state
+    assert any("before running data-quality analysis" in i.value for i in at.info)
+
+
 def test_dataset_persists_across_pages():
     df = pd.read_csv(SAMPLE_CSV)
     at = open_page("Upload & Overview", df)
     at.sidebar.radio[0].set_value("Data Quality").run()
+    assert {m.label for m in at.metric} >= {"Missing Cells", "Columns Flagged"}
     at.sidebar.radio[0].set_value("Upload & Overview").run()
     assert "dataset" in at.session_state
     assert any("sample_customers.csv" in c.value for c in at.sidebar.caption)
