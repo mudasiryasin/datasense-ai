@@ -1,4 +1,4 @@
 """Shared helper functions.
 
-Small utilities used across modules will be added here as needed.
+Reserved for small utilities shared across modules; none are currently needed.
 """

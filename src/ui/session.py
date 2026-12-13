@@ -101,6 +101,15 @@ def dataset_signature() -> tuple | None:
     return None if df is None else (get_filename(), id(df), df.shape)
 
 
+def current_ai_report() -> dict | None:
+    """The stored AI report if it was generated for the current working
+    dataset; None if there is none or it belongs to an older dataset."""
+    stored = st.session_state.get(AI_INSIGHTS_KEY)
+    if stored and stored.get("signature") == dataset_signature():
+        return stored
+    return None
+
+
 def clear_dataset() -> None:
     """Remove the working and original datasets, the cleaning history, any
     load error and results derived from them."""

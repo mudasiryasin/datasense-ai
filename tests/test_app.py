@@ -352,6 +352,87 @@ def test_cleaning_clears_ai_report_and_other_pages_use_working_data():
     assert rows_metric(at) == "79"  # cleaned data persists across pages
 
 
+@pytest.fixture
+def export_spy(monkeypatch):
+    """Record the bytes the Export page generates (AppTest cannot download)."""
+    from src import exporter
+    captured = {}
+
+    def spy(name):
+        original = getattr(exporter, name)
+        def wrapper(*args, **kwargs):
+            result = original(*args, **kwargs)
+            captured[name] = result
+            return result
+        monkeypatch.setattr(exporter, name, wrapper)
+
+    for name in ["dataframe_to_csv_bytes", "dataframe_to_excel_bytes", "build_analysis_report"]:
+        spy(name)
+    return captured
+
+
+def test_export_empty_state():
+    at = open_page("Export")
+    assert any("before exporting results" in i.value for i in at.info)
+    assert len(at.get("download_button")) == 0
+
+
+def test_export_page_with_original_data(export_spy):
+    import io
+    at = open_page("Export", pd.read_csv(SAMPLE_CSV))
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Rows"] == "80" and metrics["Cleaning Steps"] == "0"
+    assert any("matches the original upload" in m.value for m in at.markdown)
+
+    buttons = {b.proto.label: b.proto.url for b in at.get("download_button")}
+    assert list(buttons) == ["Download CSV", "Download Excel", "Download Report"]
+    assert buttons["Download CSV"].endswith(".csv")
+    assert buttons["Download Excel"].endswith(".xlsx")
+    assert buttons["Download Report"].endswith(".md")
+    assert pd.read_csv(io.BytesIO(export_spy["dataframe_to_csv_bytes"])).shape == (80, 9)
+
+
+def test_export_uses_working_data_and_excludes_stale_ai(export_spy, fake_groq):
+    import io
+    at = open_page("AI Insights", pd.read_csv(SAMPLE_CSV))
+    at.button(key="ai_generate").click().run()
+    at.sidebar.radio[0].set_value("Export").run()
+    assert "Mocked insight text" in export_spy["build_analysis_report"]  # current report included
+
+    at.sidebar.radio[0].set_value("Data Cleaning").run()
+    at.button(key="clean_apply_duplicates").click().run()
+    at.sidebar.radio[0].set_value("Export").run()
+
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Rows"] == "79" and metrics["Cleaning Steps"] == "1"
+    assert any("Original dataset: **80 rows**" in m.value for m in at.markdown)
+    assert pd.read_csv(io.BytesIO(export_spy["dataframe_to_csv_bytes"])).shape == (79, 9)
+    sheets = pd.read_excel(io.BytesIO(export_spy["dataframe_to_excel_bytes"]), sheet_name=None)
+    assert len(sheets["Cleaned Data"]) == 79
+    report = export_spy["build_analysis_report"]
+    assert "**Rows:** 79" in report and "1. Removed duplicate rows: 80 → 79 rows" in report
+    assert "Mocked insight text" not in report  # stale report not presented as current
+    assert "No AI Insights report has been generated" in report
+    assert len(fake_groq.calls) == 1  # export never calls the API
+
+
+def test_export_reflects_session_ai_signature(export_spy):
+    at = open_page("Export", pd.read_csv(SAMPLE_CSV))
+    at.session_state["ai_insights"] = {"text": "## Old\nStale text", "model": "m",
+                                       "truncated": False, "target": None,
+                                       "signature": ("other.csv", 0, (1, 1))}
+    at.run()
+    assert "Stale text" not in export_spy["build_analysis_report"]
+
+
+def test_final_ui_has_no_development_wording():
+    at = open_page("Home")
+    text = " ".join(x.value for x in list(at.markdown) + list(at.caption) + list(at.info)
+                    + list(at.sidebar.caption))
+    for phrase in ["under active development", "Development status", "Step 6", "next development phase"]:
+        assert phrase not in text
+
+
 def test_dataset_persists_across_pages():
     df = pd.read_csv(SAMPLE_CSV)
     at = open_page("Upload & Overview", df)
