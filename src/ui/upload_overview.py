@@ -32,6 +32,10 @@ def render() -> None:
         return
 
     st.success(f"Dataset loaded successfully: **{session.get_filename()}**")
+    applied = len(session.get_history())
+    if applied:
+        st.info(f"This dataset has {applied} applied cleaning operation(s). The overview "
+                "below describes the current working dataset (see Data Cleaning).")
     if uploaded_file is None:
         st.caption("This dataset is kept for the current session. Upload a new file to replace it.")
         st.button("Remove dataset", on_click=session.clear_dataset)

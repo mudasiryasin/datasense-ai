@@ -10,6 +10,8 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from src import cleaner
+
 ROOT = Path(__file__).resolve().parent.parent
 APP_FILE = str(ROOT / "app.py")
 SAMPLE_CSV = ROOT / "sample_data" / "sample_customers.csv"
@@ -234,6 +236,120 @@ def test_ai_insights_api_error_is_shown(fake_groq):
     assert not at.exception
     assert any("rate limit" in e.value for e in at.error)
     assert "ai_insights" not in at.session_state
+
+
+def cleaning_page() -> AppTest:
+    return open_page("Data Cleaning", pd.read_csv(SAMPLE_CSV))
+
+
+def rows_metric(at: AppTest) -> str:
+    return {m.label: m.value for m in at.metric}["Rows"]
+
+
+def test_cleaning_empty_state():
+    at = open_page("Data Cleaning")
+    assert any("before cleaning data" in i.value for i in at.info)
+    assert len(at.button) == 0
+
+
+def test_cleaning_page_metrics_and_sections():
+    at = cleaning_page()
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics == {"Rows": "80", "Columns": "9", "Missing Cells": "12", "Duplicate Rows": "1"}
+    assert any("Original dataset: **80 rows**" in m.value for m in at.markdown)
+    for label in ["Missing Values", "Duplicate Rows", "Category Formatting", "Data Types",
+                  "Potential Outliers"]:
+        assert label in [t.label for t in at.tabs]
+    assert at.button(key="clean_undo").disabled
+
+
+def test_preview_does_not_change_data():
+    at = cleaning_page()
+    at.selectbox(key="clean_missing_col").set_value("annual_income").run()
+    at.radio(key="clean_missing_strategy_annual_income").set_value(cleaner.DROP).run()
+    at.selectbox(key="clean_cat_col").set_value("city").run()
+    assert at.session_state["dataset"].equals(pd.read_csv(SAMPLE_CSV))
+    assert at.session_state["cleaning_history"] == []
+
+
+def test_remove_duplicates_and_undo():
+    at = cleaning_page()
+    at.button(key="clean_apply_duplicates").click().run()
+    assert rows_metric(at) == "79"
+    assert any("Removed duplicate rows: 80 → 79 rows" in m.value for m in at.markdown)
+    assert len(at.session_state["original_dataset"]) == 80
+
+    at.button(key="clean_undo").click().run()
+    assert rows_metric(at) == "80"
+    assert at.session_state["cleaning_history"] == []
+
+
+def test_median_imputation_category_and_datetime_steps():
+    at = cleaning_page()
+    at.selectbox(key="clean_missing_col").set_value("annual_income").run()
+    assert any("Current median: **825,500.00**" in m.value for m in at.markdown)
+    at.button(key="clean_apply_missing").click().run()
+    assert at.session_state["dataset"]["annual_income"].isna().sum() == 0
+
+    at.selectbox(key="clean_cat_col").set_value("gender").run()
+    at.button(key="clean_apply_category").click().run()  # default: trim + Title Case
+    assert set(at.session_state["dataset"]["gender"]) == {"Male", "Female"}
+
+    at.selectbox(key="clean_type_col").set_value("signup_date").run()
+    at.radio(key="clean_type_target_signup_date").set_value(cleaner.TO_DATETIME).run()
+    at.button(key="clean_apply_type").click().run()
+    assert pd.api.types.is_datetime64_any_dtype(at.session_state["dataset"]["signup_date"])
+    assert len(at.session_state["cleaning_history"]) == 3
+    assert len(at.session_state["original_dataset"]) == 80
+    assert at.session_state["original_dataset"]["annual_income"].isna().sum() == 4
+
+
+def test_invalid_numeric_conversion_is_blocked():
+    at = cleaning_page()
+    at.selectbox(key="clean_type_col").set_value("signup_date").run()  # default: Text → Numeric
+    assert any("cannot be converted" in w.value for w in at.warning)
+    assert at.button(key="clean_apply_type").disabled
+
+
+def test_outlier_caution_for_bounded_scale():
+    at = cleaning_page()
+    at.selectbox(key="clean_outlier_col").set_value("satisfaction_score").run()
+    assert any("valid endpoint values in bounded or ordinal variables" in w.value for w in at.warning)
+    assert at.radio(key="clean_outlier_strategy").value == "review"
+    at.selectbox(key="clean_outlier_col").set_value("annual_income").run()
+    assert not any("bounded or ordinal" in w.value for w in at.warning)
+
+
+def test_reset_requires_confirmation():
+    at = cleaning_page()
+    at.button(key="clean_apply_duplicates").click().run()
+    assert at.button(key="clean_reset").disabled
+    at.checkbox(key="clean_reset_confirm").check().run()
+    at.button(key="clean_reset").click().run()
+    assert rows_metric(at) == "80"
+    assert at.session_state["cleaning_history"] == []
+    assert at.session_state["filename"] == SAMPLE_CSV.name
+
+
+def test_cleaning_clears_ai_report_and_other_pages_use_working_data():
+    at = cleaning_page()
+    at.session_state["ai_insights"] = {"text": "old", "signature": None, "target": None,
+                                       "model": "m", "truncated": False}
+    at.button(key="clean_apply_duplicates").click().run()
+    assert "ai_insights" not in at.session_state
+
+    at.selectbox(key="clean_type_col").set_value("signup_date").run()
+    at.radio(key="clean_type_target_signup_date").set_value(cleaner.TO_DATETIME).run()
+    at.button(key="clean_apply_type").click().run()
+
+    at.sidebar.radio[0].set_value("Data Quality").run()
+    assert {m.label: m.value for m in at.metric}["Duplicate Rows"] == "0"
+    at.sidebar.radio[0].set_value("Exploratory Analysis").run()
+    assert {m.label: m.value for m in at.metric}["Datetime Columns"] == "1"
+    at.sidebar.radio[0].set_value("Upload & Overview").run()
+    assert any("2 applied cleaning operation" in i.value for i in at.info)
+    at.sidebar.radio[0].set_value("Data Cleaning").run()
+    assert rows_metric(at) == "79"  # cleaned data persists across pages
 
 
 def test_dataset_persists_across_pages():

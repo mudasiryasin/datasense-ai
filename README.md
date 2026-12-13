@@ -2,7 +2,7 @@
 
 **AI-Powered Data Cleaning and Exploratory Data Analysis Assistant**
 
-> 🚧 **Development in progress.** Dataset upload, profiling, data-quality analysis, exploratory analysis and AI insights work today. Data cleaning and export are planned and not implemented yet.
+> 🚧 **Development in progress.** Dataset upload, profiling, data-quality analysis, exploratory analysis, AI insights and user-controlled data cleaning work today. Export is planned and not implemented yet.
 
 ## Overview
 
@@ -19,7 +19,7 @@ On top of these computed statistics, a large language model will explain the fin
 | Data quality | Missing values, duplicates, constant / near-constant columns, possible identifiers, label inconsistencies, potential outliers, infinite values, optional class balance | ✅ Implemented |
 | Exploratory analysis | Distributions, relationships, correlations and a computed EDA snapshot with interactive Plotly charts | ✅ Implemented |
 | AI insights & recommendations | LLM-generated explanations and preprocessing suggestions, based only on the computed analysis | ✅ Implemented |
-| Data cleaning | User-selected cleaning operations | Planned |
+| Data cleaning | User-selected cleaning of a working copy, with preview, history, Undo and Reset | ✅ Implemented |
 | Export | Download the cleaned dataset and an analysis summary | Planned |
 
 ### Upload & Overview (implemented)
@@ -76,10 +76,23 @@ A large language model (Groq, default model `openai/gpt-oss-20b`) **interprets**
 - An expander on the page shows exactly what is sent.
 - Recommendations are advisory only: nothing in the dataset is changed.
 
+### Data Cleaning (implemented)
+
+Cleaning is **user-controlled and deterministic**: you choose each operation, see a preview, and press **Apply**. Changing an option never alters the data. The AI never modifies the dataset, and there is no "fix everything" button.
+
+- **Original vs working data**: the uploaded file is kept unchanged in memory as the *original*; cleaning replaces only the *working* copy, which every page (Overview, Data Quality, EDA, AI Insights) analyses.
+- **Missing values**: numeric → median, mean, or drop rows; text/categorical/boolean → mode, a custom value you type, or drop rows; datetime → drop rows.
+- **Duplicate rows**: remove exact duplicates (first occurrence kept).
+- **Category formatting**: trim whitespace, lower / upper / title case, or trim + a chosen case. Only spacing and letter case change; no semantic merging (such as `M` → `Male`).
+- **Data types**: text → datetime, text → numeric, numeric → text. A conversion is refused if any value cannot be converted, so nothing is silently turned into a missing value.
+- **Potential outliers**: for columns flagged by the IQR rule, review only (default), remove rows outside the bounds, or cap values to the bounds. Bounded scales such as 1–5 ratings show a warning first.
+- **History, Undo, Reset**: every applied step is listed; **Undo Last Action** can be repeated back to the upload, and **Reset to Original** (with confirmation) restores the uploaded data while keeping the file loaded.
+- Any applied step, Undo or Reset clears a previously generated AI report, which you can regenerate for the cleaned data.
+
 ## Data Privacy
 
-- Uploaded files are processed **in memory only**: not written to disk and not stored in a database. The dataset is discarded when the browser session ends.
-- All statistics are calculated locally.
+- Uploaded files are processed **in memory only**: not written to disk and not stored in a database. The original upload, the cleaned working copy and the cleaning history are discarded when the browser session ends.
+- All statistics and all cleaning operations are calculated locally.
 - Only when you press **Generate AI Insights** is a compact analysis summary sent to Groq over the internet. It contains dimensions, column names and types, aggregate statistics (counts, percentages, mean, median, quartiles, min/max) and quality/EDA findings, including a few short category labels (for example, the most frequent value of a low-cardinality column).
 - **Data rows are not sent.** Values from identifier-like and other high-cardinality columns are never included.
 - The summary is processed by Groq under its own terms of service; avoid using AI Insights on data you are not permitted to share in summary form.
@@ -112,14 +125,15 @@ datasense-ai/
 │   ├── data_quality.py # Data-quality checks (diagnostic only)
 │   ├── eda.py          # EDA calculations and chart data preparation
 │   ├── ai_insights.py  # Analysis context, prompt and Groq call
-│   ├── cleaner.py      # Cleaning operations
+│   ├── cleaner.py      # Deterministic cleaning operations
 │   ├── utils.py        # Shared helpers
 │   └── ui/             # Streamlit page rendering
-│       ├── session.py            # Dataset session state and upload handling
+│       ├── session.py            # Original/working datasets, history, upload handling
 │       ├── upload_overview.py    # Upload & Overview page
 │       ├── data_quality_page.py  # Data Quality page
 │       ├── eda_page.py           # Exploratory Analysis page
 │       ├── ai_insights_page.py   # AI Insights page
+│       ├── data_cleaning_page.py # Data Cleaning page
 │       └── charts.py             # Plotly chart builders
 ├── assets/             # Images and static files
 ├── sample_data/
@@ -131,6 +145,8 @@ datasense-ai/
     ├── test_data_quality.py
     ├── test_eda.py
     ├── test_ai_insights.py
+    ├── test_cleaner.py
+    ├── test_session.py
     └── test_app.py           # Streamlit interface tests
 ```
 
@@ -185,7 +201,7 @@ Tests never call the real Groq API: the API client is replaced by a mock, and th
 
 ## Current Status
 
-**Step 5: AI Insights & Recommendations**
+**Step 6: User-Controlled Data Cleaning**
 
 Implemented:
 
@@ -206,5 +222,6 @@ Implemented:
 - Automated, deterministic EDA snapshot
 - AI interpretation of the computed analysis (Groq)
 - AI preprocessing recommendations (advisory only)
+- User-controlled data cleaning of a working copy (missing values, duplicates, category formatting, type conversion, potential outliers) with preview, history, Undo and Reset
 
-Planned (not implemented yet): applying data cleaning, export and optional natural-language data querying. Their pages are placeholders.
+Planned (not implemented yet): export, and optional natural-language data querying. The Export page is a placeholder.
