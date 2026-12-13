@@ -110,11 +110,74 @@ def test_data_quality_returns_to_empty_state_after_removal():
     assert any("before running data-quality analysis" in i.value for i in at.info)
 
 
+def test_eda_empty_state():
+    at = open_page("Exploratory Analysis")
+    assert any("before starting exploratory analysis" in i.value for i in at.info)
+    assert len(at.get("plotly_chart")) == 0
+
+
+def test_eda_with_dataset():
+    at = open_page("Exploratory Analysis", pd.read_csv(SAMPLE_CSV))
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Numeric Columns"] == "4"
+    assert metrics["Categorical Columns"] == "5"
+    assert metrics["Total Features"] == "9"
+
+    tab_labels = [t.label for t in at.tabs]
+    for label in ["EDA Snapshot", "Numeric Distributions", "Categorical Distributions",
+                  "Relationships", "Correlations"]:
+        assert label in tab_labels
+
+    # All tabs render: histogram, box, category bar, relationship chart, heatmap.
+    assert len(at.get("plotly_chart")) == 5
+    # The categorical tab opens on a low-cardinality column, not customer_id.
+    assert at.selectbox(key="eda_categorical").value == "gender"
+    assert not any("possible identifier" in w.value for w in at.warning)
+    assert metrics["Median"] and metrics["Most Frequent"]
+    assert any("association, not causation" in i.value for i in at.info)
+
+
+@pytest.mark.parametrize("x, y", [
+    ("age", "annual_income"),        # scatter
+    ("membership_tier", "age"),      # box by category
+    ("gender", "membership_tier"),   # grouped bars
+    ("customer_id", "age"),          # high-cardinality category
+    ("age", "age"),                  # same column
+])
+def test_eda_relationship_combinations(x, y):
+    at = open_page("Exploratory Analysis", pd.read_csv(SAMPLE_CSV))
+    at.selectbox(key="eda_rel_x").set_value(x).run()
+    at.selectbox(key="eda_rel_y").set_value(y).run()
+    assert not at.exception
+
+
+def test_eda_controls_do_not_crash():
+    at = open_page("Exploratory Analysis", pd.read_csv(SAMPLE_CSV))
+    at.selectbox(key="eda_numeric").set_value("satisfaction_score").run()
+    at.slider(key="eda_bins").set_value(10).run()
+    at.selectbox(key="eda_categorical").set_value("customer_id").run()
+    assert any("possible identifier" in w.value for w in at.warning)
+    at.selectbox(key="eda_top_n").set_value(5).run()
+    at.radio(key="eda_corr_method").set_value("Spearman").run()
+    assert not at.exception
+
+
+def test_eda_with_insufficient_data():
+    text_only = pd.DataFrame({"name": ["a", "b", "c"]})
+    at = open_page("Exploratory Analysis", text_only)
+    assert not at.exception
+    messages = [i.value for i in at.info]
+    assert any("no numeric columns" in m for m in messages)
+    assert any("At least two numeric columns are required" in m for m in messages)
+
+
 def test_dataset_persists_across_pages():
     df = pd.read_csv(SAMPLE_CSV)
     at = open_page("Upload & Overview", df)
     at.sidebar.radio[0].set_value("Data Quality").run()
     assert {m.label for m in at.metric} >= {"Missing Cells", "Columns Flagged"}
+    at.sidebar.radio[0].set_value("Exploratory Analysis").run()
+    assert {m.label for m in at.metric} >= {"Numeric Columns", "Total Features"}
     at.sidebar.radio[0].set_value("Upload & Overview").run()
     assert "dataset" in at.session_state
     assert any("sample_customers.csv" in c.value for c in at.sidebar.caption)

@@ -2,7 +2,7 @@
 
 **AI-Powered Data Cleaning and Exploratory Data Analysis Assistant**
 
-> 🚧 **Development in progress.** Dataset upload, profiling and data-quality analysis work today. EDA, AI recommendations, cleaning and export are planned and not implemented yet.
+> 🚧 **Development in progress.** Dataset upload, profiling, data-quality analysis and exploratory analysis work today. Data cleaning, AI recommendations and export are planned and not implemented yet.
 
 ## Overview
 
@@ -17,7 +17,7 @@ On top of these computed statistics, a large language model will explain the fin
 | Dataset upload | Load CSV and Excel (`.xlsx`) files with validation and clear error messages | ✅ Implemented |
 | Overview & profiling | Preview, row/column counts, column profile, data-type summary, summary statistics, missing-value and duplicate counts | ✅ Implemented |
 | Data quality | Missing values, duplicates, constant / near-constant columns, possible identifiers, label inconsistencies, potential outliers, infinite values, optional class balance | ✅ Implemented |
-| Exploratory analysis | Distributions, correlations and relationships with interactive Plotly charts | Planned |
+| Exploratory analysis | Distributions, relationships, correlations and a computed EDA snapshot with interactive Plotly charts | ✅ Implemented |
 | AI recommendations | LLM-generated explanations and preprocessing suggestions | Planned |
 | Data cleaning | User-selected cleaning operations | Planned |
 | Export | Download the cleaned dataset and an analysis summary | Planned |
@@ -55,6 +55,18 @@ The page shows summary metrics (missing cells, duplicate rows, potential outlier
 
 > **Interpreting outliers:** IQR outliers are statistical flags, not necessarily data errors. Bounded or ordinal variables, such as 1–5 satisfaction ratings, can contain perfectly valid values that the IQR rule still flags.
 
+### Exploratory Analysis (implemented)
+
+Interactive Plotly charts chosen by column type. All calculations are deterministic (pandas / NumPy); no AI is involved and the data is never modified.
+
+- **EDA Snapshot**: short statements computed directly from the data: feature counts by type, largest standard deviation, most skewed numeric feature, category counts and most frequent values, and the strongest numeric correlation.
+- **Numeric distributions**: count, mean, median, standard deviation, min, Q1, Q3 and max, plus a histogram (adjustable bins) and a box plot.
+- **Categorical distributions**: unique values, most frequent value and its frequency, missing count, and a bar chart of the top 5 / 10 / 15 / 20 values. Columns that look like identifiers show a note.
+- **Relationships**: numeric vs numeric → scatter plot (optional colour by category); categorical vs numeric → box plot with a per-category summary table; categorical vs categorical → grouped bar chart; datetime vs numeric → line chart (only when a column already has a datetime type).
+- **Correlations**: Pearson or Spearman heatmap on a −1 to +1 scale, and the 10 strongest feature pairs (self-pairs and mirrored duplicates excluded). Correlation measures association, not causation.
+
+Charts drop rows only where the columns they use are missing (or infinite). Charts involving categories show at most 15 categories (10 per column for grouped bars) and state how many are hidden.
+
 ## Data Privacy
 
 Uploaded files are processed **in memory only**. They are not written to disk, not stored in a database and not sent to any external service. The dataset is discarded when the browser session ends. No AI service is connected yet.
@@ -85,14 +97,16 @@ datasense-ai/
 │   ├── data_loader.py  # CSV / Excel loading and validation
 │   ├── profiler.py     # Overview, column profile and statistics
 │   ├── data_quality.py # Data-quality checks (diagnostic only)
-│   ├── eda.py          # Exploratory analysis and charts
+│   ├── eda.py          # EDA calculations and chart data preparation
 │   ├── ai_insights.py  # LLM explanations and recommendations
 │   ├── cleaner.py      # Cleaning operations
 │   ├── utils.py        # Shared helpers
 │   └── ui/             # Streamlit page rendering
 │       ├── session.py            # Dataset session state and upload handling
 │       ├── upload_overview.py    # Upload & Overview page
-│       └── data_quality_page.py  # Data Quality page
+│       ├── data_quality_page.py  # Data Quality page
+│       ├── eda_page.py           # Exploratory Analysis page
+│       └── charts.py             # Plotly chart builders
 ├── assets/             # Images and static files
 ├── sample_data/
 │   └── sample_customers.csv  # Synthetic demo dataset
@@ -100,6 +114,7 @@ datasense-ai/
     ├── test_data_loader.py
     ├── test_profiler.py
     ├── test_data_quality.py
+    ├── test_eda.py
     └── test_app.py           # Streamlit interface tests
 ```
 
@@ -136,7 +151,7 @@ pytest
 
 ## Current Status
 
-**Step 3: Data Quality Analysis**
+**Step 4: Exploratory Data Analysis**
 
 Implemented:
 
@@ -150,5 +165,10 @@ Implemented:
 - IQR-based potential outlier detection
 - Infinite-value detection
 - Optional class-balance analysis
+- Numeric distributions (summary, histogram, box plot)
+- Categorical distributions (top-N bar charts)
+- Relationship exploration (scatter, box-by-category, grouped bars)
+- Correlation analysis (Pearson / Spearman heatmap and strongest pairs)
+- Automated, deterministic EDA snapshot
 
-Planned (not implemented yet): data cleaning, full EDA and charts, correlations, AI recommendations, LLM integration and export. Their pages are placeholders.
+Planned (not implemented yet): data cleaning, AI recommendations, LLM integration, natural-language querying and export. Their pages are placeholders.
