@@ -1,0 +1,39 @@
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- Secrets / local configuration ---
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# --- Python bytecode & build artifacts ---
+__pycache__/
+*.py[cod]
+*.so
+build/
+dist/
+*.egg-info/
+
+# --- Testing & coverage ---
+.pytest_cache/
+.coverage
+htmlcov/
+
+# --- Jupyter ---
+.ipynb_checkpoints/
+
+# --- IDE / editor ---
+.vscode/
+.idea/
+*.swp
+
+# --- OS artifacts ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Logs ---
+*.log

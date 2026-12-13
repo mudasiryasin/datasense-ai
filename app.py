@@ -1,0 +1,93 @@
+"""DataSense AI - Streamlit entry point.
+
+Run with:
+    streamlit run app.py
+
+Step 1: application skeleton only. Every page except Home is a placeholder.
+"""
+
+import streamlit as st
+
+APP_TITLE = "DataSense AI"
+APP_SUBTITLE = "AI-Powered Data Cleaning & Exploratory Data Analysis Assistant"
+
+PAGES = [
+    "Home",
+    "Upload & Overview",
+    "Data Quality",
+    "Exploratory Analysis",
+    "AI Insights",
+    "Data Cleaning",
+    "Export",
+]
+
+# (step title, short description) for the workflow on the Home page
+WORKFLOW_STEPS = [
+    ("Upload", "Load a CSV or Excel dataset."),
+    ("Profile", "Review structure, column types and basic statistics."),
+    ("Inspect Quality", "Find missing values, duplicates, type issues and outliers."),
+    ("Explore", "Examine distributions and relationships with interactive charts."),
+    ("Get AI Recommendations", "Receive explanations and preprocessing suggestions."),
+    ("Clean", "Apply the cleaning operations you choose."),
+    ("Export", "Download the cleaned dataset and an analysis summary."),
+]
+
+
+def render_sidebar() -> str:
+    """Draw the sidebar navigation and return the selected page name."""
+    with st.sidebar:
+        st.title(APP_TITLE)
+        st.caption("Navigation")
+        page = st.radio("Go to", PAGES, label_visibility="collapsed")
+        st.divider()
+        st.caption("Development status: Step 1, project foundation")
+    return page
+
+
+def render_home() -> None:
+    """Home page: introduction and the planned workflow."""
+    st.write(
+        "Upload, understand, clean and explore your datasets "
+        "with intelligent assistance."
+    )
+
+    st.subheader("How it works")
+    columns = st.columns(len(WORKFLOW_STEPS))
+    for number, (column, (title, description)) in enumerate(
+        zip(columns, WORKFLOW_STEPS), start=1
+    ):
+        with column:
+            with st.container(border=True):
+                st.markdown(f"**{number}. {title}**")
+                st.caption(description)
+
+    st.info(
+        "DataSense AI is under active development. Only this Home page is "
+        "functional right now; the other modules will be added step by step.",
+        icon="ℹ️",
+    )
+
+
+def render_placeholder(page_name: str) -> None:
+    """Shown for modules that are not implemented yet."""
+    st.subheader(page_name)
+    st.warning("Module will be implemented in the next development phase.")
+
+
+def main() -> None:
+    st.set_page_config(page_title=APP_TITLE, page_icon="📊", layout="wide")
+
+    page = render_sidebar()
+
+    st.title(APP_TITLE)
+    st.markdown(f"##### {APP_SUBTITLE}")
+    st.divider()
+
+    if page == "Home":
+        render_home()
+    else:
+        render_placeholder(page)
+
+
+if __name__ == "__main__":
+    main()
