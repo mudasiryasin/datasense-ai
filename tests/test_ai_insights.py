@@ -151,7 +151,7 @@ def test_prompt_contents(sample):
     assert "never claim to have seen individual rows" in system["content"]
     assert "Correlation is association, not causation" in system["content"]
     assert "POTENTIAL outliers" in system["content"]
-    assert "Nothing has been cleaned or changed" in system["content"]
+    assert "never state that none has been performed" in system["content"]
     for section in ai.REPORT_SECTIONS:
         assert f"## {section}" in user["content"]
 

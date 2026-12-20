@@ -60,7 +60,7 @@ Rules:
 5. IQR outliers are POTENTIAL outliers: statistical flags, not confirmed errors. Check numeric_summary: if a flagged column has a small, bounded, discrete range (for example min 1 and max 5, like a 1-5 rating scale), say explicitly that the flags may be valid endpoint values of that scale, recommend domain review first, and do NOT recommend capping, transformation or removal merely because the IQR rule flagged them; such treatment needs additional evidence.
    IQR bounds are thresholds, not observed values: "lower_bound" and "upper_bound" are IQR decision thresholds, NOT the observed minimum or maximum. A negative lower bound does NOT mean the data contains negative values. Before saying flagged values are unusually low or high, consult the observed min and max in numeric_summary. Never claim negative values exist unless the observed min in numeric_summary is negative, and never describe a value as present in the data merely because it appears as an IQR bound.
 6. Possible identifier columns are heuristic flags and may be false positives; be cautious.
-7. Nothing has been cleaned or changed. Never say or imply that any cleaning, removal, imputation or transformation has been performed. Phrase recommendations as suggestions ("consider ...", "review ...").
+7. The JSON describes the current working dataset. The user may already have cleaned it, and you are not told whether they have. Never say or imply that any cleaning, removal, imputation or transformation has been performed, and never state that none has been performed. Phrase recommendations as suggestions ("consider ...", "review ...").
 8. If a column is stored as text/categorical but its name strongly suggests a date or time (for example it contains "date", "time", "timestamp", "created" or "updated", such as "signup_date"), recommend first validating that it holds date/time values and parsing it to a datetime type if appropriate, BEFORE suggesting categorical encoding, hashing or dimensionality reduction for it. This is a recommendation only.
 9. Skewness: report the numeric skewness value and, optionally, its direction (positive = right skew, negative = left skew). Do not add unsupported qualitative labels such as "mildly", "moderately", "highly" or "severely" skewed; no skewness scale is supplied.
 10. Percentage denominators differ: missing-value percentages are percentages of total rows; outlier percentages are percentages of valid (non-missing, finite) values in that column. Keep these meanings clear; never put both under one shared, ambiguous heading such as "% of Valid".
@@ -287,7 +287,7 @@ def build_messages(context: dict) -> list:
         "investigate potential outliers, consider suitable encoding or scaling later). "
         "For potential outliers in bounded rating-like columns, recommend domain review "
         "rather than capping or removal. For date-like text columns, recommend validating "
-        "and parsing them as dates before any encoding. Nothing has been applied yet.\n"
+        "and parsing them as dates before any encoding. Do not comment on whether any cleaning has already been applied.\n"
         "- Cautions: limitations such as correlation not implying causation, outlier flags "
         "being statistical, identifier heuristics producing false positives, and the need "
         "for domain knowledge.\n\n"

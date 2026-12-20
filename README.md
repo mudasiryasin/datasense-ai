@@ -94,9 +94,11 @@ datasense-ai/
 
 ## Installation
 
-Requires Python 3.12 or newer. In Windows PowerShell, from the `datasense-ai` folder:
+Requires Git and Python 3.12 or newer. In Windows PowerShell:
 
 ```powershell
+git clone https://github.com/mudasiryasin/datasense-ai.git
+cd datasense-ai
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
